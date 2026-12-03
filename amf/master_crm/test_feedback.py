@@ -291,11 +291,14 @@ class TestFeedbackDatabase(unittest.TestCase):
         self.assertEqual(request.status, "Prepared")
         self.assertEqual(draft["message"].count("/satisfaction-feedback?"), 5)
         self.assertEqual(frappe.db.count("Email Queue", queue_filters), before)
-        args = {"doctype": "Issue", "name": issue.name, "send_email": 1, "recipients": draft["recipient"],
+        args = {"doctype": "Issue", "name": issue.name, "send_email": 1, "read_receipt": 1, "recipients": draft["recipient"],
                 "subject": draft["subject"], "content": draft["message"], "email_template": draft["email_template"]}
         result = feedback.make_communication(**args)
-        self.assertEqual(frappe.db.get_value("Communication", result["name"], "email_template"),
-                         issue_closure.ISSUE_CLOSURE_TEMPLATE)
+        communication = frappe.get_doc("Communication", result["name"])
+        self.assertEqual(communication.email_template, issue_closure.ISSUE_CLOSURE_TEMPLATE)
+        self.assertFalse(communication.read_receipt)
+        queued = frappe.db.get_value("Email Queue", {"communication": communication.name}, "message")
+        self.assertNotIn("Disposition-Notification-To:", queued)
         self.assertEqual(feedback.make_communication(**args), result)
         self.assertEqual(frappe.db.count("Email Queue", queue_filters), before + 1)
         request.reload()
@@ -344,8 +347,10 @@ class TestFeedbackDatabase(unittest.TestCase):
 
         with patch("frappe.core.doctype.communication.email.make", new=stock_make):
             arguments = feedback.make_communication(doctype="Issue", name=issue.name, email_template=template,
-                                                    send_email=1, recipients="issue@example.invalid", content=draft["message"])
+                                                    send_email=1, read_receipt=1, recipients="issue@example.invalid",
+                                                    content=draft["message"])
         self.assertEqual(arguments["recipients"], "issue@example.invalid")
+        self.assertEqual(arguments["read_receipt"], 0)
 
     def test_supplier_draft_uses_linked_issue_email_without_survey(self):
         issue = self._find_source("Issue")

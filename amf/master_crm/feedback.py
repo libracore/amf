@@ -181,6 +181,8 @@ def make_communication(**kwargs):
     order_confirmation = doctype == "Sales Order" and args.get("email_template") in SALES_ORDER_TEMPLATES
     issue_closure = doctype == "Issue" and args.get("email_template") in ISSUE_CLOSURE_TEMPLATES
     issue_feedback = doctype == "Issue" and "/satisfaction-feedback?" in (args.get("content") or "")
+    if issue_closure:
+        args["read_receipt"] = 0
     if not name or not (order_confirmation or issue_closure or issue_feedback):
         return make(**args)
     if not frappe.has_permission(doctype, "email", name):
@@ -203,6 +205,7 @@ def make_communication(**kwargs):
         if (doc.status != "Closed" or not can_send_issue_feedback(request) or not to_addresses
                 or issue_party(doc) != ("Customer", request.customer)):
             frappe.throw(_("Open a new closure email draft for this Issue before sending."))
+        args["read_receipt"] = 0
         request.db_set("recipient", to_addresses[0])
         return _queue_feedback_communication(doc, request, args, args["content"])
 

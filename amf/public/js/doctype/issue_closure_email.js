@@ -1,4 +1,22 @@
 (() => {
+    const closureTemplates = ['AMF Issue Closure', 'Issue Closure'];
+    const composerPrototype = frappe.views.CommunicationComposer.prototype;
+    const setupEmailTemplate = composerPrototype.setup_email_template;
+    composerPrototype.setup_email_template = function () {
+        setupEmailTemplate.call(this);
+        if (!this.frm || this.frm.doctype !== 'Issue') return;
+
+        const dialog = this.dialog;
+        const template = dialog.fields_dict.email_template;
+        const onTemplateChange = template.df.onchange;
+        template.df.onchange = function () {
+            const isClosure = closureTemplates.includes(template.get_value());
+            if (isClosure) dialog.set_value('send_read_receipt', 0);
+            dialog.set_df_property('send_read_receipt', 'hidden', isClosure);
+            return onTemplateChange.apply(this, arguments);
+        };
+    };
+
     function composeClosureEmail(frm) {
         return frappe.call({
             method: 'amf.master_crm.issue_closure.get_closure_email',
